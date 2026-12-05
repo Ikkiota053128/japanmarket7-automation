@@ -1,0 +1,42 @@
+name: 候補の判定
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: ledger
+  cancel-in-progress: false
+
+jobs:
+  judge:
+    if: startsWith(github.event.issue.title, '候補') && github.event.issue.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 判定する
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: python automation/judge_issue.py --out comment.md
+      - name: 結果をコメントする
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: gh issue comment "$ISSUE_NUMBER" --body-file comment.md
+      - name: 判定の記録を保存する
+        run: |
+          git config user.name "jm7-judge"
+          git config user.email "jm7-judge@users.noreply.github.com"
+          git add data/
+          git diff --cached --quiet && exit 0
+          git commit -m "候補の判定 issue #${{ github.event.issue.number }}"
+          for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done
